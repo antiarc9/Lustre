@@ -8,3 +8,4 @@ plugin/last_build.txt
 *.dll
 scripts/patches/
 __pycache__/
+dist/

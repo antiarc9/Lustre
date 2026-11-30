@@ -76,3 +76,4 @@ See `hair.md`: material values (specular scale, power, colour, soft/rim/back lig
 - 0.8: lamp glints indoors, holographic flakes, metallic, shimmer; card layout of the F1 page.
 - 0.9: hair card.
 - 0.10: renamed from Glitter to Lustre (the old INI names are still read).
+- 1.0.0: first release.

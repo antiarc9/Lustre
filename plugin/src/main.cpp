@@ -1,7 +1,8 @@
 #include "PCH.h"
 #include "Dds.h"
 
-// Lustre 0.10.0 (was Glitter): G2 flake map + G3 angle flashes + flake colour + light direction + F1 menu (see docs/design.md, docs/menu.md).
+// Lustre 1.0.0 (was Glitter): G2 flake map + G3 angle flashes + flake colour + light direction + F1 menu (see docs/design.md, docs/menu.md).
+// 1.0.0: first release (same features as 0.10.1).
 // 0.10.0: renamed Glitter -> Lustre (DLL, INI, menu file, F1 page Lustre/Settings, Textures\Lustre, log); Glitter.ini and Glitter_menu.ini are
 // read when the Lustre files are missing.
 // 0.9.0: Hair card: shine strength / tightness / colour, light wrap, edge light, back light on the player hair (hair-tint shapes).

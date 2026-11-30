@@ -1,0 +1,89 @@
+[center][font=Impact][size=7][color=#ffd27f]LUSTRE[/color][/size][/font]
+[size=4][color=#ffe9c7][i]Glitter, gloss and shine for your RaceMenu makeup[/i][/color][/size]
+
+[color=#d9a84f]━━━━━━━━━━━━━━━  ✦  ━━━━━━━━━━━━━━━[/color]
+
+[size=3]Lustre is a native SKSE plugin that gives RaceMenu face paints, body paints and makeup a [b]real finish[/b].
+Glitter is made of tiny mirrors: each flake flashes when it catches the [b]sun or a lamp[/b] at the right angle, so the sparkle moves with your head and the camera.
+Add a wet gloss to your lips, a foil shine to your eyeshadow, or a soft pearl shimmer, and set it all live in an in-game menu.[/size]
+
+[color=#d9a84f]━━━━━━━━━━━━━━━  ✦  ━━━━━━━━━━━━━━━[/color]
+
+[font=Impact][size=6][color=#ffd27f]FEATURES[/color][/size][/font]
+
+[b]Glitter:[/b] thousands of flakes that flash with the sun outdoors and the nearest lamp indoors, plus an optional soft twinkle
+[b]Gloss:[/b] a wet shine that fades in from the edge of the paint (lip gloss, glossy eyelids)
+[b]Metallic:[/b] a foil shine in the colour of the paint
+[b]Shimmer:[/b] a fine, soft pearl sparkle
+[b]Holographic:[/b] each flake in its own colour
+[b]Makeup tints:[/b] blush, lips and the other RaceMenu Makeup tints can get glitter too
+[b]Natural hair:[/b] softer hair shine in the hair colour, with light wrap, edge light and back light where the hair supports it
+Mix any effects on any paint: glitter + gloss lips, metallic eyeshadow, shimmer on the body
+Works on your existing paints: no new textures, no ESP
+
+[color=#d9a84f]━━━━━━━━━━━━━━━  ✦  ━━━━━━━━━━━━━━━[/color]
+
+[font=Impact][size=6][color=#ffd27f]REQUIREMENTS[/color][/size][/font]
+
+Skyrim Special Edition 1.5.97 [color=#b4a89a](the only version tested so far)[/color]
+[url=https://www.nexusmods.com/skyrimspecialedition/mods/30379]SKSE64[/url]
+[url=https://www.nexusmods.com/skyrimspecialedition/mods/32444]Address Library for SKSE Plugins[/url]
+[url=https://www.nexusmods.com/skyrimspecialedition/mods/19080]RaceMenu[/url]
+[url=https://www.nexusmods.com/skyrimspecialedition/mods/120352]SKSE Menu Framework[/url] [color=#b4a89a](optional, for the F1 menu; without it, use the INI)[/color]
+Microsoft Visual C++ Redistributable 2015-2022 (x64)
+
+[color=#d9a84f]━━━━━━━━━━━━━━━  ✦  ━━━━━━━━━━━━━━━[/color]
+
+[font=Impact][size=6][color=#ffd27f]INSTALLATION[/color][/size][/font]
+
+[color=#ffe9c7][b]Use your favourite mod manager[/b][/color]
+No ESP, no load order. Start the game through SKSE.
+[color=#b4a89a]Update: install over the old version. Remove: untick or uninstall, safe mid-playthrough (your paints get their own look back).[/color]
+
+[color=#d9a84f]━━━━━━━━━━━━━━━  ✦  ━━━━━━━━━━━━━━━[/color]
+
+[font=Impact][size=6][color=#ffd27f]HOW TO USE[/color][/size][/font]
+
+Put on your makeup in RaceMenu as usual.
+Press [b]F1[/b] and open [b]Lustre → Settings[/b].
+Open the card of a paint and tick [b]Glitter[/b], [b]Gloss[/b], [b]Metallic[/b] or [b]Shimmer[/b]. Changes show at once.
+Press [b]Save[/b] to keep them.
+[color=#b4a89a]Paints with "glitter", "sparkle" or "shimmer" in their texture name get glitter by themselves.[/color]
+
+[color=#d9a84f]━━━━━━━━━━━━━━━  ✦  ━━━━━━━━━━━━━━━[/color]
+
+[font=Impact][size=6][color=#ffd27f]SETTINGS[/color][/size][/font]
+
+[b]F1 → Lustre → Settings[/b]: one card per paint, "Only paints in use", look, colour and advanced settings
+[b]SKSE/Plugins/Lustre.ini[/b]: the base settings; the menu saves to [b]Lustre_menu.ini[/b]
+[b]Shift+F2[/b] re-reads the INI files in game
+[b]Shift+F4[/b] enables or disables Lustre
+[b]Shift+F3[/b] writes the list of your overlays to the log
+
+[color=#d9a84f]━━━━━━━━━━━━━━━  ✦  ━━━━━━━━━━━━━━━[/color]
+
+[font=Impact][size=6][color=#ffd27f]KNOWN LIMITS[/color][/size][/font]
+
+Tested on Skyrim SE 1.5.97 only. The player only: NPCs are not supported.
+A paint with alpha 0 in RaceMenu is not drawn, so it cannot sparkle.
+Glitter on a makeup tint needs one free face overlay slot.
+One paint has one shine colour and one highlight size: with several effects on one paint, gloss sets the size and metallic sets the colour.
+Holographic colours depend on your skin shader; on some setups the flakes stay white.
+Light wrap, edge light and back light on hair need hair that ships the matching textures.
+
+[color=#d9a84f]━━━━━━━━━━━━━━━  ✦  ━━━━━━━━━━━━━━━[/color]
+
+[font=Impact][size=6][color=#ffd27f]BUG REPORTS[/color][/size][/font]
+
+Lustre writes its log here:
+[color=#ffe9c7]Documents\My Games\Skyrim Special Edition\SKSE\Lustre.log[/color]
+Attach it to your report in the comments. Nothing is sent anywhere.
+[color=#b4a89a]Nothing sparkles? Check that the paint is visible (alpha above 0), Lustre is enabled (Shift+F4), and stand near a light.[/color]
+
+[color=#d9a84f]━━━━━━━━━━━━━━━  ✦  ━━━━━━━━━━━━━━━[/color]
+
+[size=4][color=#ffd27f][b]Support Lustre[/b][/color][/size]
+[url=https://www.patreon.com/AntiArc/]Patreon[/url]  •  [url=https://github.com/antiarc9/Lustre]Source code (GPL)[/url]
+[size=2][color=#b4a89a]Built with CommonLibSSE-NG, SKSE64 and DirectXTex.[/color][/size]
+
+[size=3][color=#ffe9c7]Shine on.[/color] ✨[/size][/center]
