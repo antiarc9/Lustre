@@ -1,0 +1,10 @@
+plugin/build/
+plugin/build_log.txt
+plugin/last_build.txt
+*.bak*
+*.scrapped*
+*.pdb
+*.map
+*.dll
+scripts/patches/
+__pycache__/
