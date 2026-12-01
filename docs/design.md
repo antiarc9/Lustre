@@ -78,4 +78,4 @@ See `hair.md`: material values (specular scale, power, colour, soft/rim/back lig
 - 0.9: hair card.
 - 0.10: renamed from Glitter to Lustre (the old INI names are still read).
 - 1.0.0: first release.
-- 1.0.1: fix for a crash when an effect was switched off on some setups (UBE head paths): Lustre no longer reloads texture sets; it swaps only its own texture objects and puts the exact originals back.
+- 1.0.1: fix for a crash when an effect was switched off on some setups (UBE head paths): Lustre no longer reloads texture sets; it swaps only its own texture objects and puts the exact originals back. Faster: flakes outside the paint shape are dropped, and a layer is not redrawn while the view, light and settings stay the same and nothing twinkles in time. Each hair shape is logged once.

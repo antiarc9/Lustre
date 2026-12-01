@@ -2,6 +2,8 @@
 #include "Dds.h"
 
 // Lustre 1.0.1 (was Glitter): G2 flake map + G3 angle flashes + flake colour + light direction + F1 menu (see docs/design.md, docs/menu.md).
+// 1.0.1 (also): flakes outside the paint shape are dropped; a layer is not updated while view, light and settings stay the same and nothing
+// twinkles in time; each hair shape is logged once.
 // 1.0.1: no texture set reloads: placeholders via BSShaderManager::GetTexture, only slot 7 (and a tint layer's diffuse) swapped and put back as
 // the same objects (fixes a CTD with UBE head paths that do not resolve: null normal map while drawing Face [Ovl#]).
 // 1.0.0: first release (same features as 0.10.1).
@@ -345,6 +347,9 @@ namespace
         bool shimmerOn = false;
         float shimmerLevel = 0.0f;       // 0..1 of the spec map
         bool filledShimmer = false;
+        bool forceTick = true;           // the next tick must run (new flakes)
+        RE::NiPoint3 lastView{};         // the view (half vector) of the last tick, bone space
+        bool lastViewValid = false;
         float filledSoft = -1.0f;
         std::vector<float> paintShape;   // the paint shape (0..1, kSize^2), loaded when a gradient is first needed
         bool shapeTried = false;
@@ -376,6 +381,7 @@ namespace
     const auto g_start = std::chrono::steady_clock::now();
     auto g_lastFrame = g_start;
     double g_tickAcc = 0.0;
+    bool g_settingsChanged = true;  // set when settings change; cleared after the next tick round
     bool g_lastHaveLight = false;
     RE::NiLight* g_lastLamp = nullptr;  // only compared, never used
     std::uint64_t g_statFrames = 0, g_statTicks = 0, g_statUploads = 0;
@@ -439,6 +445,26 @@ namespace
         f.b = c[2];
     }
 
+    const std::vector<float>& MaskOf(const std::string& gamePath);
+
+    // The paint shape (alpha of the paint texture, or the tint mask), read once per target; empty if it cannot be read.
+    void EnsureShape(Target& t)
+    {
+        if (t.shapeTried) return;
+        t.shapeTried = true;
+        if (t.tintLayer) t.paintShape = t.mask;
+        else t.paintShape = MaskOf(t.path);
+        logger::info("{}: paint shape {}", t.label, t.paintShape.empty() ? "not available (flakes everywhere, even gloss)" : "read");
+    }
+
+    // Keeps only the flakes whose pixel is inside the paint (the overlay's alpha hides the others anyway).
+    std::size_t CullOutside(const Target& t, std::vector<Flake>& list)
+    {
+        if (t.paintShape.size() != static_cast<std::size_t>(kSize) * kSize) return list.size();
+        std::erase_if(list, [&](const Flake& f) { return t.paintShape[f.pos] < 0.02f; });
+        return list.size();
+    }
+
     void MakeFlakes(Target& t)
     {
         const auto count = static_cast<std::size_t>(g_set.density * static_cast<float>(kSize) * static_cast<float>(kSize) / static_cast<float>(g_set.size * g_set.size));
@@ -476,9 +502,14 @@ namespace
             f.nz = z;
             HoloColor(u(rng), f);
         }
+        const std::size_t made = t.flakes.size() + t.shimmer.size();
+        EnsureShape(t);
+        const std::size_t kept = CullOutside(t, t.flakes) + CullOutside(t, t.shimmer);
+        if (kept != made) logger::info("{}: {} of {} flakes inside the paint", t.label, kept, made);
         t.front.assign(static_cast<std::size_t>(kSize) * kSize, 0xFF000000u);
         t.filledGloss = 0xFFFFFFFFu;  // the next tick fills the gloss level
         t.back = t.front;
+        t.forceTick = true;
     }
 
     // The colour film of a tint layer: RGB = the tint colour, alpha = mask x tint alpha x TintFilm. Caller holds g_mutex (or the target is not running yet).
@@ -1010,7 +1041,8 @@ namespace
                 const char* tp = set->GetTexturePath(static_cast<RE::BSTextureSet::Texture>(i));
                 if (tp && *tp) paths += std::format(" [{}] {}", i, tp);
             }
-            logger::info("Hair '{}': power {:.1f} scale {:.2f} rolloff {:.2f} rimPower {:.2f} soft {} rim {} back {} slot2 {} slot7 {} alpha {:.2f};{}", h.name, h.power, h.scale, h.rolloff, h.rimPower,
+            static std::unordered_set<std::string> logged;
+            if (logged.insert(h.name).second) logger::info("Hair '{}': power {:.1f} scale {:.2f} rolloff {:.2f} rimPower {:.2f} soft {} rim {} back {} slot2 {} slot7 {} alpha {:.2f};{}", h.name, h.power, h.scale, h.rolloff, h.rimPower,
                 h.soft, h.rim, h.back, h.hasSlot2, h.hasSlot7, lighting->QMaterialAlpha(), paths);
             g_hair.push_back(std::move(h));
             return RE::BSVisit::BSVisitControl::kContinue;
@@ -1195,6 +1227,7 @@ namespace
             const bool flakes = next.density != g_set.density || next.size != g_set.size;
             const bool lut = next.sharpness != g_set.sharpness;
             g_set = next;
+            g_settingsChanged = true;
             if (lut) BuildLut();
             if (flakes) {
                 std::scoped_lock lock(g_mutex);
@@ -1826,10 +1859,19 @@ namespace
                         }
                     }
                 }
+                // nothing to redraw: same view and light (within ~0.2 deg), no change of settings, nothing that moves in time
+                const bool timeMoves = g_set.timeTwinkle > 0.0f || t->shimmerOn || !haveView;
+                const bool buffersSame = t->filledGloss == t->glossPx && t->filledFlakes == t->flakesOn && t->filledSoft == t->glossSoft && t->filledShimmer == t->shimmerOn;
+                const bool viewSame = haveView && t->lastViewValid && view.x * t->lastView.x + view.y * t->lastView.y + view.z * t->lastView.z > 0.999994f;
+                if (!t->forceTick && !timeMoves && buffersSame && viewSame && !g_settingsChanged) continue;
+                t->forceTick = false;
+                t->lastView = view;
+                t->lastViewValid = haveView;
                 Tick(*t, time, haveView ? &view : nullptr);
                 ++g_statTicks;
             }
             g_statTickMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            g_settingsChanged = false;
         }
         if (g_set.stats && now >= g_statNext) {
             if (g_statNext.time_since_epoch().count() != 0) {
