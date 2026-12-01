@@ -14,8 +14,9 @@ shimmer, and a more natural hair shine. Skyrim SE 1.5.97, SKSE, CommonLibSSE-NG 
 
 Real glitter is many tiny mirrors. Each flake points its own way and flashes when its mirror lies halfway between the eye and the light.
 
-- Each target overlay gets a texture set whose slot 7 is a unique placeholder DDS (`Textures\Lustre\flake_N.dds`). After the engine loads it,
-  the plugin replaces the texture object's contents with its own 1024 x 1024 RGBA8 flake map.
+- Each target overlay's slot 7 (specular) gets a unique placeholder texture object (`Textures\Lustre\flake_N.dds`, loaded through the engine's
+  texture cache). The plugin replaces that object's contents with its own 1024 x 1024 RGBA8 flake map. No texture set is reloaded: on stop the
+  original texture object goes back in (a reload of paths the engine cannot resolve would leave null textures).
 - A flake has a pixel position, a size, a peak level, a random mirror direction (uniform on the sphere), a phase and a speed.
 - About 30 times a second the plugin takes the direction from the bone under the overlay (head, spine, hand, foot) to the camera, and the
   direction to the light (the sun outdoors; indoors the strongest active lamp near the head), both in the bone's space. The half vector of the two
@@ -77,3 +78,4 @@ See `hair.md`: material values (specular scale, power, colour, soft/rim/back lig
 - 0.9: hair card.
 - 0.10: renamed from Glitter to Lustre (the old INI names are still read).
 - 1.0.0: first release.
+- 1.0.1: fix for a crash when an effect was switched off on some setups (UBE head paths): Lustre no longer reloads texture sets; it swaps only its own texture objects and puts the exact originals back.

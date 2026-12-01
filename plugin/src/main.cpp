@@ -1,7 +1,9 @@
 #include "PCH.h"
 #include "Dds.h"
 
-// Lustre 1.0.0 (was Glitter): G2 flake map + G3 angle flashes + flake colour + light direction + F1 menu (see docs/design.md, docs/menu.md).
+// Lustre 1.0.1 (was Glitter): G2 flake map + G3 angle flashes + flake colour + light direction + F1 menu (see docs/design.md, docs/menu.md).
+// 1.0.1: no texture set reloads: placeholders via BSShaderManager::GetTexture, only slot 7 (and a tint layer's diffuse) swapped and put back as
+// the same objects (fixes a CTD with UBE head paths that do not resolve: null normal map while drawing Face [Ovl#]).
 // 1.0.0: first release (same features as 0.10.1).
 // 0.10.0: renamed Glitter -> Lustre (DLL, INI, menu file, F1 page Lustre/Settings, Textures\Lustre, log); Glitter.ini and Glitter_menu.ini are
 // read when the Lustre files are missing.
@@ -310,8 +312,9 @@ namespace
         const char* bone = "NPC Head [Head]";
         Phase phase = Phase::Loading;
         RE::NiPointer<RE::BSGeometry> shape;
-        RE::NiPointer<RE::BSTextureSet> originalSet;
         RE::NiPointer<RE::NiSourceTexture> originalSpec;
+        RE::NiPointer<RE::NiSourceTexture> specPlaceholder;  // our slot 7 object (loaded with BSShaderManager::GetTexture)
+        RE::NiPointer<RE::NiSourceTexture> diffPlaceholder;  // a tint layer's diffuse object
         RE::NiPointer<RE::NiSourceTexture> object;  // the placeholder's texture object (its contents are replaced)
         ID3D11Resource* objectTexture = nullptr;
         ID3D11ShaderResourceView* objectView = nullptr;
@@ -384,19 +387,6 @@ namespace
     {
         auto* lighting = geometry ? geometry->lightingShaderProp_cast() : nullptr;
         return lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->GetBaseMaterial()) : nullptr;
-    }
-
-    // True virtual dispatch on the material's own vtable (8 = OnLoadTextureSet, 9 = ClearTextures), like skee does.
-    void LoadTextureSet(RE::BSLightingShaderMaterialBase* material, RE::BSTextureSet* set)
-    {
-        using Fn = void (*)(RE::BSLightingShaderMaterialBase*, std::uint64_t, RE::BSTextureSet*);
-        reinterpret_cast<Fn>((*reinterpret_cast<void***>(material))[8])(material, 0, set);
-    }
-
-    void ClearTextures(RE::BSLightingShaderMaterialBase* material)
-    {
-        using Fn = void (*)(RE::BSLightingShaderMaterialBase*);
-        reinterpret_cast<Fn>((*reinterpret_cast<void***>(material))[9])(material);
     }
 
     RE::NiAVObject* Root()
@@ -530,18 +520,33 @@ namespace
     }
 
     // ------------------------------------------------------------------ start and stop
-    // Gives the overlay a texture set whose specular slot is a unique placeholder DDS; the engine loads it, and Poll replaces its contents.
+    // Placeholder texture objects stay alive for the whole session (the render thread may still hold one for a frame after a stop).
+    std::vector<RE::NiPointer<RE::NiSourceTexture>> g_keepAlive;
+
+    // Loads a placeholder DDS through the engine's texture cache (no texture set involved).
+    RE::NiPointer<RE::NiSourceTexture> LoadPlaceholder(const std::string& path)
+    {
+        RE::NiPointer<RE::NiTexture> tex;
+        RE::BSShaderManager::GetTexture(path.c_str(), true, tex, false);
+        auto* src = tex ? netimmerse_cast<RE::NiSourceTexture*>(tex.get()) : nullptr;
+        RE::NiPointer<RE::NiSourceTexture> out(src);
+        if (out && std::ranges::none_of(g_keepAlive, [&](const auto& k) { return k.get() == out.get(); })) g_keepAlive.push_back(out);
+        return out;
+    }
+
+    // Puts our placeholder texture objects into the overlay's material: slot 7 (specular) and, for a tint layer, the diffuse. Nothing else changes:
+    // no texture set reload (a reload of paths the engine cannot resolve left null texture pointers: CTD while drawing). Poll replaces the contents.
     bool Begin(Target& t)
     {
         auto* material = MaterialOf(t.shape.get());
         auto* lighting = t.shape ? t.shape->lightingShaderProp_cast() : nullptr;
         if (!material || !lighting) return false;
-        t.originalSet = material->GetTextureSet();
-        if (!t.originalSet) {
-            logger::warn("{}: no texture set to copy", t.label);
+        if (!material->normalTexture || !material->diffuseTexture) {
+            logger::warn("{}: the overlay has no {} texture; not touched", t.label, !material->normalTexture ? "normal" : "diffuse");
             return false;
         }
         t.originalSpec = material->specularBackLightingTexture;
+        t.originalDiffuse = material->diffuseTexture;
         t.origPower = material->specularPower;
         t.origScale = material->specularColorScale;
         t.origSpecColor = material->specularColor;
@@ -553,35 +558,29 @@ namespace
         logger::info("{}: flake colour ({:.2f},{:.2f},{:.2f}) from {}", t.label, t.flakeColor.red, t.flakeColor.green, t.flakeColor.blue,
             g_set.colorAuto && t.hasTint ? std::format("the paint tint ({:.2f},{:.2f},{:.2f})", t.origTint.red, t.origTint.green, t.origTint.blue) : std::string("Color="));
 
-        auto* set = RE::BSShaderTextureSet::Create();
-        if (!set) return false;
-        for (int i = 0; i < 9; ++i) {
-            const char* p = t.originalSet->GetTexturePath(static_cast<RE::BSTextureSet::Texture>(i));
-            if (p && *p) set->SetTexturePath(static_cast<RE::BSTextureSet::Texture>(i), p);
+        const std::string specPath = std::format("textures\\Lustre\\flake_{}.dds", t.index);
+        t.specPlaceholder = LoadPlaceholder(specPath);
+        if (!t.specPlaceholder) {
+            logger::warn("{}: could not load '{}'", t.label, specPath);
+            return false;
         }
-        const std::string placeholder = std::format("Lustre\\flake_{}.dds", t.index);
-        set->SetTexturePath(RE::BSTextureSet::Texture::kSpecular, placeholder.c_str());
         if (t.tintLayer) {
-            const std::string film = std::format("Lustre\\tint_{}.dds", t.index);
-            set->SetTexturePath(RE::BSTextureSet::Texture::kDiffuse, film.c_str());
-            t.originalDiffuse = material->diffuseTexture;
+            const std::string filmPath = std::format("textures\\Lustre\\tint_{}.dds", t.index);
+            t.diffPlaceholder = LoadPlaceholder(filmPath);
+            if (!t.diffPlaceholder) {
+                logger::warn("{}: could not load '{}'", t.label, filmPath);
+                return false;
+            }
         }
-        RE::NiPointer<RE::BSTextureSet> keep(set);
-        RE::NiPointer<RE::NiSourceTexture> diffuse = material->diffuseTexture;
-        const auto emitColor = lighting->emissiveColor ? *lighting->emissiveColor : RE::NiColor{};
-        const float emitMult = lighting->emissiveMult;
-        ClearTextures(material);
-        LoadTextureSet(material, set);
-        if (!t.tintLayer) material->diffuseTexture = diffuse;  // the paint stays as it is (a tint layer loads its film placeholder instead)
+        material->specularBackLightingTexture = t.specPlaceholder;
+        if (t.tintLayer) material->diffuseTexture = t.diffPlaceholder;
         if (t.hasTint) static_cast<RE::BSLightingShaderMaterialFacegenTint*>(material)->tintColor = t.tintLayer ? RE::NiColor{ 1.0f, 1.0f, 1.0f } : t.origTint;
-        if (lighting->emissiveColor) *lighting->emissiveColor = emitColor;
-        lighting->emissiveMult = emitMult;
-        lighting->SetMaterialAlpha(t.tintLayer ? 1.0f : t.origAlpha);
+        if (t.tintLayer) lighting->SetMaterialAlpha(1.0f);
         material->specularPower = g_set.specPower;
         material->specularColorScale = g_set.specScale;
         material->specularColor = t.flakeColor;
         t.started = std::chrono::steady_clock::now();
-        logger::info("{}: texture set reloaded with '{}' in the specular slot (feature {}, tint {})", t.label, placeholder, static_cast<int>(feature), t.hasTint);
+        logger::info("{}: placeholder '{}' in the specular slot (feature {}, tint {})", t.label, specPath, static_cast<int>(feature), t.hasTint);
         return true;
     }
 
@@ -616,8 +615,12 @@ namespace
         auto* material = MaterialOf(t.shape.get());
         auto* spec = material ? material->specularBackLightingTexture.get() : nullptr;
         auto* diffuse = material ? material->diffuseTexture.get() : nullptr;
-        const bool diffuseReady = !t.tintLayer || (diffuse && diffuse != t.originalDiffuse.get() && diffuse->rendererTexture && diffuse->rendererTexture->resourceView);
-        if (diffuseReady && spec && spec != t.originalSpec.get() && spec->rendererTexture && spec->rendererTexture->resourceView) {
+        if (spec != t.specPlaceholder.get() || (t.tintLayer && diffuse != t.diffPlaceholder.get())) {
+            logger::info("{}: the material changed before the start (overlay refresh)", t.label);
+            return false;
+        }
+        const bool diffuseReady = !t.tintLayer || (diffuse && diffuse->rendererTexture && diffuse->rendererTexture->resourceView);
+        if (diffuseReady && spec && spec->rendererTexture && spec->rendererTexture->resourceView) {
             if (t.tintLayer) {
                 BuildFilm(t);
                 ID3D11ShaderResourceView* dView = nullptr;
@@ -679,16 +682,11 @@ namespace
         }
         auto* material = touch ? MaterialOf(t.shape.get()) : nullptr;
         auto* lighting = touch && t.shape ? t.shape->lightingShaderProp_cast() : nullptr;
-        if (material && lighting && t.originalSet) {
-            const auto emitColor = lighting->emissiveColor ? *lighting->emissiveColor : RE::NiColor{};
-            const float emitMult = lighting->emissiveMult;
-            RE::NiPointer<RE::NiSourceTexture> diffuse = material->diffuseTexture;
-            ClearTextures(material);
-            LoadTextureSet(material, t.originalSet.get());
-            material->diffuseTexture = t.tintLayer && t.originalDiffuse ? t.originalDiffuse : diffuse;
+        if (material && lighting) {
+            // only our own objects are replaced: after an overlay refresh the material holds the engine's again and stays as it is
+            if (t.specPlaceholder && material->specularBackLightingTexture.get() == t.specPlaceholder.get()) material->specularBackLightingTexture = t.originalSpec;
+            if (t.tintLayer && t.diffPlaceholder && material->diffuseTexture.get() == t.diffPlaceholder.get()) material->diffuseTexture = t.originalDiffuse;
             if (t.hasTint) static_cast<RE::BSLightingShaderMaterialFacegenTint*>(material)->tintColor = t.origTint;
-            if (lighting->emissiveColor) *lighting->emissiveColor = emitColor;
-            lighting->emissiveMult = emitMult;
             lighting->SetMaterialAlpha(t.origAlpha);
             material->specularPower = t.origPower;
             material->specularColorScale = t.origScale;
